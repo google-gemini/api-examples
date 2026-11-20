@@ -42,12 +42,17 @@ import com.google.genai.gaos.models.environments.CreateEnvironmentRequest;
 import com.google.genai.gaos.models.environments.EnvironmentFile;
 import com.google.genai.gaos.models.environments.GetEnvironmentFilesResponse;
 import com.google.genai.gaos.models.interactions.AgentOption;
+import com.google.genai.gaos.models.interactions.Annotation;
+import com.google.genai.gaos.models.interactions.AntigravityAgentConfig;
+import com.google.genai.gaos.models.interactions.AudioContent;
+import com.google.genai.gaos.models.interactions.AudioResponseFormat;
 import com.google.genai.gaos.models.interactions.CodeExecution;
 import com.google.genai.gaos.models.interactions.ComputerUse;
 import com.google.genai.gaos.models.interactions.Content;
 import com.google.genai.gaos.models.interactions.CreateAgentInteraction;
 import com.google.genai.gaos.models.interactions.CreateAgentInteractionEnvironment;
 import com.google.genai.gaos.models.interactions.CreateModelInteraction;
+import com.google.genai.gaos.models.interactions.CreateModelInteractionResponseFormat;
 import com.google.genai.gaos.models.interactions.DocumentContent;
 import com.google.genai.gaos.models.interactions.DocumentContentMimeType;
 import com.google.genai.gaos.models.interactions.DocumentMediaProcessing;
@@ -55,6 +60,7 @@ import com.google.genai.gaos.models.interactions.DocumentProcessing;
 import com.google.genai.gaos.models.interactions.DocumentStaticMediaProcessing;
 import com.google.genai.gaos.models.interactions.FileSearch;
 import com.google.genai.gaos.models.interactions.Function;
+import com.google.genai.gaos.models.interactions.GenerationConfig;
 import com.google.genai.gaos.models.interactions.GoogleMaps;
 import com.google.genai.gaos.models.interactions.GoogleSearch;
 import com.google.genai.gaos.models.interactions.ImageContent;
@@ -67,14 +73,25 @@ import com.google.genai.gaos.models.interactions.MediaResolution;
 import com.google.genai.gaos.models.interactions.ModelOutputStep;
 import com.google.genai.gaos.models.interactions.PageProcessingOptions;
 import com.google.genai.gaos.models.interactions.PageProcessingOptionsContentLayer;
+import com.google.genai.gaos.models.interactions.ResponseFormat;
 import com.google.genai.gaos.models.interactions.Source;
 import com.google.genai.gaos.models.interactions.SourceType;
+import com.google.genai.gaos.models.interactions.SpeechAnnotation;
+import com.google.genai.gaos.models.interactions.SpeechConfig;
+import com.google.genai.gaos.models.interactions.SpeechConfigUnion;
 import com.google.genai.gaos.models.interactions.SpreadsheetProcessingOptions;
 import com.google.genai.gaos.models.interactions.SpreadsheetProcessingOptionsContentLayer;
 import com.google.genai.gaos.models.interactions.Step;
 import com.google.genai.gaos.models.interactions.TextContent;
+import com.google.genai.gaos.models.interactions.ThinkingLevel;
+import com.google.genai.gaos.models.interactions.ThinkingSummaries;
+import com.google.genai.gaos.models.interactions.ThoughtStep;
+import com.google.genai.gaos.models.interactions.ThoughtSummaryContent;
+import com.google.genai.gaos.models.interactions.Tool;
+import com.google.genai.gaos.models.interactions.ToolSearch;
 import com.google.genai.gaos.models.interactions.URLContext;
 import com.google.genai.gaos.models.interactions.UserInputStep;
+import com.google.genai.gaos.models.interactions.VideoContent;
 import com.google.genai.gaos.models.operations.CancelInteractionByIdResponse;
 import com.google.genai.gaos.models.operations.CreateAgentResponse;
 import com.google.genai.gaos.models.operations.CreateDecisionResponse;
@@ -97,6 +114,7 @@ import java.net.URI;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Base64;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -1604,5 +1622,386 @@ public class JavaSamplesTest {
     // [END paths['/{api_version}/interactions'].post:document_spreadsheet]
     assertEquals(InteractionStatus.COMPLETED, interaction.status().orElse(null));
     assertFalse(interaction.outputText().orElse("").isEmpty());
+  }
+
+  @Test
+  public void testApiVersionInteractionsPostLongDecodeBackground() throws Exception {
+    // [START paths['/{api_version}/interactions'].post:long_decode_background]
+
+    Client client = new Client();
+    CreateModelInteraction params =
+        CreateModelInteraction.builder()
+            .model("gemini-4-hydrogen")
+            .input(
+                InteractionsInput.of(
+                    "Write a detailed proof that there are infinitely many prime numbers."))
+            .background(true)
+            .generationConfig(
+                GenerationConfig.builder()
+                    .maxOutputTokens(262144)
+                    .thinkingLevel(ThinkingLevel.HIGH)
+                    .build())
+            .build();
+    Interaction interaction =
+        client.interactions.create(CreateInteractionRequestBody.of(params)).interaction().orElseThrow();
+
+    while (interaction.status().orElse(null) == InteractionStatus.IN_PROGRESS
+        || interaction.status().orElse(null) == InteractionStatus.QUEUED) {
+      Thread.sleep(5000);
+      interaction =
+          client
+              .interactions
+              .get(new GetInteractionByIdRequest(interaction.id().orElseThrow()))
+              .interaction()
+              .orElseThrow();
+    }
+
+    StringBuilder text = new StringBuilder();
+    for (Step step : interaction.steps().orElse(Collections.emptyList())) {
+      if (step instanceof ModelOutputStep outputStep) {
+        for (Content block : outputStep.content().orElse(Collections.emptyList())) {
+          if (block instanceof TextContent textContent) {
+            textContent.text().ifPresent(text::append);
+          }
+        }
+      }
+    }
+    System.out.println(text);
+    // [END paths['/{api_version}/interactions'].post:long_decode_background]
+    assertEquals(InteractionStatus.COMPLETED, interaction.status().orElse(null));
+    assertFalse(text.toString().isEmpty());
+  }
+
+  @Test
+  public void testApiVersionInteractionsPostAutomaticContinuation() throws Exception {
+    // [START paths['/{api_version}/interactions'].post:automatic_continuation]
+
+    Client client = new Client();
+    CreateModelInteraction params =
+        CreateModelInteraction.builder()
+            .model("gemini-4-hydrogen")
+            .input(
+                InteractionsInput.of(
+                    "Write a detailed proof that there are infinitely many prime numbers."))
+            .generationConfig(
+                GenerationConfig.builder()
+                    .maxOutputTokens(262144)
+                    .thinkingLevel(ThinkingLevel.HIGH)
+                    .build())
+            .build();
+    CreateInteractionResponse response =
+        client.interactions.create(CreateInteractionRequestBody.of(params), true);
+    Interaction interaction =
+        response.interaction().orElseThrow(() -> new RuntimeException("No interaction returned"));
+    System.out.println(interaction.outputText().orElse(""));
+    // [END paths['/{api_version}/interactions'].post:automatic_continuation]
+    assertEquals(InteractionStatus.COMPLETED, interaction.status().orElse(null));
+    assertFalse(interaction.outputText().orElse("").isEmpty());
+  }
+
+  @Test
+  public void testApiVersionInteractionsPostContinuation() throws Exception {
+    // [START paths['/{api_version}/interactions'].post:continuation]
+
+    Client client = new Client();
+    GenerationConfig genConfig =
+        GenerationConfig.builder()
+            .maxOutputTokens(262144)
+            .thinkingLevel(ThinkingLevel.HIGH)
+            .build();
+    CreateModelInteraction params =
+        CreateModelInteraction.builder()
+            .model("gemini-4-hydrogen")
+            .input(
+                InteractionsInput.of(
+                    "Write a detailed proof that there are infinitely many prime numbers."))
+            .generationConfig(genConfig)
+            .build();
+    Interaction interaction =
+        client
+            .interactions
+            .create(CreateInteractionRequestBody.of(params), false)
+            .interaction()
+            .orElseThrow();
+    StringBuilder text = new StringBuilder(interaction.outputText().orElse(""));
+
+    while (interaction.status().orElse(null) == InteractionStatus.REQUIRES_CONTINUATION
+        && interaction.continuationToken().isPresent()) {
+      CreateModelInteraction nextParams =
+          CreateModelInteraction.builder()
+              .model("gemini-4-hydrogen")
+              .previousInteractionId(interaction.id().orElseThrow())
+              .continuationToken(interaction.continuationToken().get())
+              .generationConfig(genConfig)
+              .build();
+      interaction =
+          client
+              .interactions
+              .create(CreateInteractionRequestBody.of(nextParams), false)
+              .interaction()
+              .orElseThrow();
+      text.append(interaction.outputText().orElse(""));
+    }
+    System.out.println(text);
+    // [END paths['/{api_version}/interactions'].post:continuation]
+    assertEquals(InteractionStatus.COMPLETED, interaction.status().orElse(null));
+    assertFalse(text.toString().isEmpty());
+  }
+
+  @Test
+  public void testSchemaToolSearchToolSearch() throws Exception {
+    // [START components.schemas.ToolSearch:tool_search]
+
+    Client client =
+        Client.builder().httpOptions(HttpOptions.builder().apiVersion("v1beta").build()).build();
+    List<Tool> tools =
+        List.of(
+            new ToolSearch(),
+            Function.builder()
+                .name("convert_currency")
+                .description("Convert an amount from one currency to another.")
+                .deferLoading(true)
+                .parameters(
+                    Map.of(
+                        "type",
+                        "object",
+                        "properties",
+                        Map.of(
+                            "amount", Map.of("type", "number"),
+                            "to", Map.of("type", "string")),
+                        "required",
+                        List.of("amount", "to")))
+                .build());
+    CreateModelInteraction params =
+        CreateModelInteraction.builder()
+            .model("gemini-4-hydrogen")
+            .input(InteractionsInput.of("Convert 100 USD to EUR."))
+            .tools(tools)
+            .build();
+    Interaction interaction =
+        client.interactions.create(CreateInteractionRequestBody.of(params)).interaction().orElseThrow();
+    for (Step step : interaction.steps().orElse(List.of())) {
+      System.out.println(step.getClass().getSimpleName());
+    }
+    // [END components.schemas.ToolSearch:tool_search]
+    assertFalse(interaction.steps().orElse(List.of()).isEmpty());
+  }
+
+  @Test
+  public void testApiVersionInteractionsPostToolSearch() throws Exception {
+    // [START paths['/{api_version}/interactions'].post:tool_search]
+
+    Client client =
+        Client.builder().httpOptions(HttpOptions.builder().apiVersion("v1beta").build()).build();
+    List<Tool> tools =
+        List.of(
+            new ToolSearch(),
+            Function.builder()
+                .name("convert_currency")
+                .description("Convert an amount from one currency to another.")
+                .deferLoading(true)
+                .parameters(
+                    Map.of(
+                        "type",
+                        "object",
+                        "properties",
+                        Map.of(
+                            "amount", Map.of("type", "number"),
+                            "to", Map.of("type", "string")),
+                        "required",
+                        List.of("amount", "to")))
+                .build(),
+            MCPServer.builder()
+                .name("weather_service")
+                .url("https://gemini-api-demos.uc.r.appspot.com/mcp")
+                .deferLoading(true)
+                .build());
+    CreateModelInteraction params =
+        CreateModelInteraction.builder()
+            .model("gemini-4-hydrogen")
+            .input(
+                InteractionsInput.of(
+                    "Check the temperature in London and convert 100 USD to EUR."))
+            .tools(tools)
+            .build();
+    Interaction interaction =
+        client.interactions.create(CreateInteractionRequestBody.of(params)).interaction().orElseThrow();
+    for (Step step : interaction.steps().orElse(List.of())) {
+      System.out.println(step.getClass().getSimpleName());
+    }
+    // [END paths['/{api_version}/interactions'].post:tool_search]
+    assertFalse(interaction.steps().orElse(List.of()).isEmpty());
+  }
+
+  @Test
+  public void testApiVersionInteractionsPostThinking() throws Exception {
+    // [START paths['/{api_version}/interactions'].post:thinking]
+
+    Client client = new Client();
+    CreateModelInteraction params =
+        CreateModelInteraction.builder()
+            .model("gemini-4-neon")
+            .input(
+                InteractionsInput.of(
+                    "Audit a distributed payment retry queue for race conditions and summarize"
+                        + " the lock acquisition invariants."))
+            .generationConfig(
+                GenerationConfig.builder()
+                    .thinkingLevel(ThinkingLevel.XHIGH)
+                    .thinkingSummaries(ThinkingSummaries.AUTO)
+                    .build())
+            .build();
+    Interaction interaction =
+        client.interactions.create(CreateInteractionRequestBody.of(params)).interaction().orElseThrow();
+    for (Step step : interaction.steps().orElse(Collections.emptyList())) {
+      if (step instanceof ThoughtStep thoughtStep) {
+        for (ThoughtSummaryContent block : thoughtStep.summary().orElse(Collections.emptyList())) {
+          if (block instanceof TextContent textContent) {
+            textContent.text().ifPresent(System.out::println);
+          }
+        }
+      }
+    }
+    System.out.println(interaction.outputText().orElse(""));
+    // [END paths['/{api_version}/interactions'].post:thinking]
+    assertEquals(InteractionStatus.COMPLETED, interaction.status().orElse(null));
+    assertFalse(interaction.outputText().orElse("").isEmpty());
+  }
+
+  @Test
+  public void testApiVersionInteractionsPostAntigravityModel() throws Exception {
+    // [START paths['/{api_version}/interactions'].post:antigravity_model]
+
+    Client client =
+        Client.builder().httpOptions(HttpOptions.builder().apiVersion("v1beta").build()).build();
+    CreateAgentInteraction params =
+        CreateAgentInteraction.builder()
+            .agent(AgentOption.of("antigravity-preview-09-2026"))
+            .input(
+                InteractionsInput.of(
+                    "Summarize the key differences between functional and object-oriented"
+                        + " programming."))
+            .environment(CreateAgentInteractionEnvironment.of("remote"))
+            .agentConfig(AntigravityAgentConfig.builder().model("gemini-4-carbon").build())
+            .build();
+    Interaction interaction =
+        client.interactions.create(CreateInteractionRequestBody.of(params)).interaction().orElseThrow();
+    System.out.println(interaction.outputText().orElse(""));
+    // [END paths['/{api_version}/interactions'].post:antigravity_model]
+    assertEquals(InteractionStatus.COMPLETED, interaction.status().orElse(null));
+    assertFalse(interaction.outputText().orElse("").isEmpty());
+  }
+
+  @Test
+  public void testApiVersionInteractionsPostImageGeneration() throws Exception {
+    // [START paths['/{api_version}/interactions'].post:image_generation]
+
+    Client client = new Client();
+    Path path = Path.of("generated_image.png");
+
+    // [setup]
+    path = Files.createTempDirectory("samples").resolve(path);
+    // [/setup]
+
+    CreateModelInteraction params =
+        CreateModelInteraction.builder()
+            .model("gemini-nano-banana-3")
+            .input(
+                InteractionsInput.of(
+                    "Create a picture of a nano banana dish in a fancy restaurant with a Gemini"
+                        + " theme."))
+            .build();
+    Interaction interaction =
+        client.interactions.create(CreateInteractionRequestBody.of(params)).interaction().orElseThrow();
+    if (interaction.outputImage().flatMap(ImageContent::data).isPresent()) {
+      byte[] imageBytes =
+          Base64.getDecoder().decode(interaction.outputImage().flatMap(ImageContent::data).get());
+      Files.write(path, imageBytes);
+    }
+    // [END paths['/{api_version}/interactions'].post:image_generation]
+    assertEquals(InteractionStatus.COMPLETED, interaction.status().orElse(null));
+    assertTrue(interaction.outputImage().isPresent());
+  }
+
+  @Test
+  public void testApiVersionInteractionsPostSpeechGeneration() throws Exception {
+    // [START paths['/{api_version}/interactions'].post:speech_generation]
+
+    Client client =
+        Client.builder().httpOptions(HttpOptions.builder().apiVersion("v1beta").build()).build();
+    Path path = Path.of("out.wav");
+
+    // [setup]
+    path = Files.createTempDirectory("samples").resolve(path);
+    // [/setup]
+
+    List<Annotation> annotations =
+        List.of(SpeechAnnotation.builder().style("cheerful and friendly").build());
+    List<Step> steps =
+        List.of(
+            UserInputStep.builder()
+                .content(
+                    List.of(
+                        TextContent.builder()
+                            .text("Have a wonderful day!")
+                            .annotations(annotations)
+                            .build()))
+                .build());
+    CreateModelInteraction params =
+        CreateModelInteraction.builder()
+            .model("gemini-3.8-flash-tts")
+            .input(InteractionsInput.ofStep(steps))
+            .responseFormat(
+                CreateModelInteractionResponseFormat.of(
+                    ResponseFormat.of(AudioResponseFormat.builder().build())))
+            .generationConfig(
+                GenerationConfig.builder()
+                    .speechConfig(
+                        SpeechConfigUnion.of(
+                            List.of(SpeechConfig.builder().voice("Kore").build())))
+                    .build())
+            .build();
+    Interaction interaction =
+        client.interactions.create(CreateInteractionRequestBody.of(params)).interaction().orElseThrow();
+    if (interaction.outputAudio().flatMap(AudioContent::data).isPresent()) {
+      byte[] audioBytes =
+          Base64.getDecoder().decode(interaction.outputAudio().flatMap(AudioContent::data).get());
+      Files.write(path, audioBytes);
+    }
+    // [END paths['/{api_version}/interactions'].post:speech_generation]
+    assertEquals(InteractionStatus.COMPLETED, interaction.status().orElse(null));
+    assertTrue(interaction.outputAudio().isPresent());
+  }
+
+  @Test
+  public void testApiVersionInteractionsPostVideoGeneration() throws Exception {
+    // [START paths['/{api_version}/interactions'].post:video_generation]
+
+    Client client =
+        Client.builder().httpOptions(HttpOptions.builder().apiVersion("v1beta").build()).build();
+    Path path = Path.of("marble.mp4");
+
+    // [setup]
+    path = Files.createTempDirectory("samples").resolve(path);
+    // [/setup]
+
+    CreateModelInteraction params =
+        CreateModelInteraction.builder()
+            .model("gemini-omni-1.2-flash")
+            .input(
+                InteractionsInput.of(
+                    "A marble rolling fast on a chain reaction style track, continuous smooth"
+                        + " shot."))
+            .build();
+    Interaction interaction =
+        client.interactions.create(CreateInteractionRequestBody.of(params)).interaction().orElseThrow();
+    if (interaction.outputVideo().flatMap(VideoContent::data).isPresent()) {
+      byte[] videoBytes =
+          Base64.getDecoder().decode(interaction.outputVideo().flatMap(VideoContent::data).get());
+      Files.write(path, videoBytes);
+    }
+    // [END paths['/{api_version}/interactions'].post:video_generation]
+    assertEquals(InteractionStatus.COMPLETED, interaction.status().orElse(null));
+    assertTrue(interaction.outputVideo().isPresent());
   }
 }

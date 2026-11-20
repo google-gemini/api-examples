@@ -1246,5 +1246,401 @@ class DocumentProcessingSamplesTest(parameterized.TestCase):
     self.assertNotEmpty(interaction.output_text)
 
 
+class InteractionsFeatureSamplesTest(parameterized.TestCase):
+  """Samples for long decode, tool search, thinking, and agent model selection."""
+
+  def test_api_version_interactions_post_long_decode_background(self):
+    # [START paths['/{api_version}/interactions'].post:long_decode_background]
+    import time
+    from google import genai
+
+    client = genai.Client()
+    interaction = client.interactions.create(
+        model="gemini-4-hydrogen",
+        input="Write a detailed proof that there are infinitely many prime numbers.",
+        background=True,
+        generation_config={
+            "max_output_tokens": 262144,
+            "thinking_level": "high",
+        },
+    )
+
+    while interaction.status in ("in_progress", "queued"):
+      time.sleep(5)
+      interaction = client.interactions.get(id=interaction.id)
+
+    chunks = []
+    for step in interaction.steps or []:
+      if step.type == "model_output":
+        for content in step.content or []:
+          if content.type == "text":
+            chunks.append(content.text)
+    text = "".join(chunks)
+    print(text)
+    # [END paths['/{api_version}/interactions'].post:long_decode_background]
+    self.assertEqual(interaction.status, "completed")
+    self.assertNotEmpty(text)
+
+  def test_api_version_interactions_post_automatic_continuation(self):
+    # [START paths['/{api_version}/interactions'].post:automatic_continuation]
+    from google import genai
+
+    client = genai.Client()
+    interaction = client.interactions.create(
+        model="gemini-4-hydrogen",
+        input="Write a detailed proof that there are infinitely many prime numbers.",
+        automatic_continuation=True,
+        generation_config={
+            "max_output_tokens": 262144,
+            "thinking_level": "high",
+        },
+    )
+    print(interaction.output_text)
+    # [END paths['/{api_version}/interactions'].post:automatic_continuation]
+    self.assertEqual(interaction.status, "completed")
+    self.assertNotEmpty(interaction.output_text)
+    self.assertEqual(interaction.continuation_ids[-1], interaction.id)
+
+  def test_api_version_interactions_post_automatic_continuation_streaming(self):
+    from google import genai
+
+    client = genai.Client()
+    stream = client.interactions.create(
+        model="gemini-4-hydrogen",
+        input="Write a 500 word story about a robot.",
+        stream=True,
+        automatic_continuation=True,
+    )
+    chunks = []
+    final_status = None
+    for event in stream:
+      if event.event_type == "step.delta" and event.delta.type == "text":
+        print(event.delta.text, end="", flush=True)
+        chunks.append(event.delta.text)
+      elif (
+          event.event_type == "interaction.completed"
+          and event.interaction.status != "requires_continuation"
+      ):
+        final_status = event.interaction.status
+    self.assertEqual(final_status, "completed")
+    self.assertNotEmpty("".join(chunks))
+
+  def test_api_version_interactions_post_automatic_continuation_async(self):
+    import asyncio
+    from google import genai
+
+    async def main():
+      client = genai.Client()
+      interaction = await client.aio.interactions.create(
+          model="gemini-4-hydrogen",
+          input="Write a 500 word story about a robot.",
+          automatic_continuation=True,
+      )
+      print(interaction.output_text)
+      return interaction
+
+    interaction = asyncio.run(main())
+    self.assertEqual(interaction.status, "completed")
+    self.assertNotEmpty(interaction.output_text)
+
+  def test_api_version_interactions_post_automatic_continuation_streaming_async(
+      self,
+  ):
+    import asyncio
+    from google import genai
+
+    async def main():
+      client = genai.Client()
+      stream = await client.aio.interactions.create(
+          model="gemini-4-hydrogen",
+          input="Write a 500 word story about a robot.",
+          stream=True,
+          automatic_continuation=True,
+      )
+      chunks = []
+      final_status = None
+      async for event in stream:
+        if event.event_type == "step.delta" and event.delta.type == "text":
+          print(event.delta.text, end="", flush=True)
+          chunks.append(event.delta.text)
+        elif (
+            event.event_type == "interaction.completed"
+            and event.interaction.status != "requires_continuation"
+        ):
+          final_status = event.interaction.status
+      return chunks, final_status
+
+    chunks, final_status = asyncio.run(main())
+    self.assertEqual(final_status, "completed")
+    self.assertNotEmpty("".join(chunks))
+
+  def test_api_version_interactions_post_continuation(self):
+    # [START paths['/{api_version}/interactions'].post:continuation]
+    from google import genai
+
+    client = genai.Client()
+    interaction = client.interactions.create(
+        model="gemini-4-hydrogen",
+        input="Write a detailed proof that there are infinitely many prime numbers.",
+        automatic_continuation=False,
+        generation_config={
+            "max_output_tokens": 262144,
+            "thinking_level": "high",
+        },
+    )
+    text = interaction.output_text or ""
+
+    while (
+        interaction.status == "requires_continuation"
+        and interaction.continuation_token
+    ):
+      interaction = client.interactions.create(
+          model="gemini-4-hydrogen",
+          previous_interaction_id=interaction.id,
+          continuation_token=interaction.continuation_token,
+          automatic_continuation=False,
+          generation_config={
+              "max_output_tokens": 262144,
+              "thinking_level": "high",
+          },
+      )
+      text += interaction.output_text or ""
+    print(text)
+    # [END paths['/{api_version}/interactions'].post:continuation]
+    self.assertEqual(interaction.status, "completed")
+    self.assertNotEmpty(text)
+
+  def test_api_version_interactions_post_continuation_streaming(self):
+    from google import genai
+
+    client = genai.Client()
+    stream = client.interactions.create(
+        model="gemini-4-hydrogen",
+        input="Write a 500 word story about a robot.",
+        stream=True,
+        automatic_continuation=False,
+    )
+
+    while True:
+      status = None
+      interaction_id = None
+      continuation_token = None
+      for event in stream:
+        if event.event_type == "step.delta" and event.delta.type == "text":
+          print(event.delta.text, end="", flush=True)
+        elif event.event_type == "interaction.completed":
+          status = event.interaction.status
+          interaction_id = event.interaction.id
+          continuation_token = event.interaction.continuation_token
+
+      if status != "requires_continuation" or not continuation_token:
+        break
+
+      stream = client.interactions.create(
+          model="gemini-4-hydrogen",
+          previous_interaction_id=interaction_id,
+          continuation_token=continuation_token,
+          stream=True,
+          automatic_continuation=False,
+      )
+    self.assertEqual(status, "completed")
+
+  def test_schema_ToolSearch_tool_search(self):
+    # [START components.schemas.ToolSearch:tool_search]
+    from google import genai
+
+    client = genai.Client(http_options={"api_version": "v1beta"})
+    interaction = client.interactions.create(
+        model="gemini-4-hydrogen",
+        input="Convert 100 USD to EUR.",
+        tools=[
+            {"type": "tool_search"},
+            {
+                "type": "function",
+                "name": "convert_currency",
+                "description": "Convert an amount from one currency to another.",
+                "defer_loading": True,
+                "parameters": {
+                    "type": "object",
+                    "properties": {
+                        "amount": {"type": "number"},
+                        "to": {"type": "string"},
+                    },
+                    "required": ["amount", "to"],
+                },
+            },
+        ],
+    )
+    for step in interaction.steps or []:
+      print(step.type, getattr(step, "name", ""))
+    # [END components.schemas.ToolSearch:tool_search]
+    self.assertNotEmpty(interaction.steps)
+
+  def test_api_version_interactions_post_tool_search(self):
+    # [START paths['/{api_version}/interactions'].post:tool_search]
+    from google import genai
+
+    client = genai.Client(http_options={"api_version": "v1beta"})
+    interaction = client.interactions.create(
+        model="gemini-4-hydrogen",
+        input="Check the temperature in London and convert 100 USD to EUR.",
+        tools=[
+            {"type": "tool_search"},
+            {
+                "type": "function",
+                "name": "convert_currency",
+                "description": "Convert an amount from one currency to another.",
+                "defer_loading": True,
+                "parameters": {
+                    "type": "object",
+                    "properties": {
+                        "amount": {"type": "number"},
+                        "to": {"type": "string"},
+                    },
+                    "required": ["amount", "to"],
+                },
+            },
+            {
+                "type": "mcp_server",
+                "name": "weather_service",
+                "url": "https://gemini-api-demos.uc.r.appspot.com/mcp",
+                "defer_loading": True,
+            },
+        ],
+    )
+    for step in interaction.steps or []:
+      print(step.type, getattr(step, "name", ""))
+    # [END paths['/{api_version}/interactions'].post:tool_search]
+    self.assertNotEmpty(interaction.steps)
+
+  def test_api_version_interactions_post_thinking(self):
+    # [START paths['/{api_version}/interactions'].post:thinking]
+    from google import genai
+
+    client = genai.Client()
+    interaction = client.interactions.create(
+        model="gemini-4-neon",
+        input=(
+            "Audit a distributed payment retry queue for race conditions and"
+            " summarize the lock acquisition invariants."
+        ),
+        generation_config={
+            "thinking_level": "xhigh",
+            "thinking_summaries": "auto",
+        },
+    )
+    for step in interaction.steps or []:
+      if step.type == "thought":
+        for block in step.summary or []:
+          if block.type == "text":
+            print(block.text)
+    print(interaction.output_text)
+    # [END paths['/{api_version}/interactions'].post:thinking]
+    self.assertEqual(interaction.status, "completed")
+    self.assertNotEmpty(interaction.output_text)
+
+  def test_api_version_interactions_post_antigravity_model(self):
+    # [START paths['/{api_version}/interactions'].post:antigravity_model]
+    from google import genai
+
+    client = genai.Client(http_options={"api_version": "v1beta"})
+    interaction = client.interactions.create(
+        agent="antigravity-preview-09-2026",
+        input=(
+            "Summarize the key differences between functional and"
+            " object-oriented programming."
+        ),
+        environment="remote",
+        agent_config={
+            "type": "antigravity",
+            "model": "gemini-4-carbon",
+        },
+    )
+    print(interaction.output_text)
+    # [END paths['/{api_version}/interactions'].post:antigravity_model]
+    self.assertEqual(interaction.status, "completed")
+    self.assertNotEmpty(interaction.output_text)
+
+
+class MediaGenerationSamplesTest(parameterized.TestCase):
+  """Samples for native image, speech, and video generation."""
+
+  def setUp(self):
+    super().setUp()
+    # The samples write output files relative to the working directory.
+    self.enter_context(contextlib.chdir(self.create_tempdir().full_path))
+
+  def test_api_version_interactions_post_image_generation(self):
+    # [START paths['/{api_version}/interactions'].post:image_generation]
+    import base64
+    from google import genai
+
+    client = genai.Client()
+    interaction = client.interactions.create(
+        model="gemini-nano-banana-3",
+        input=(
+            "Create a picture of a nano banana dish in a fancy restaurant with"
+            " a Gemini theme."
+        ),
+    )
+    if interaction.output_image and interaction.output_image.data:
+      with open("generated_image.png", "wb") as f:
+        f.write(base64.b64decode(interaction.output_image.data))
+    # [END paths['/{api_version}/interactions'].post:image_generation]
+    self.assertEqual(interaction.status, "completed")
+    self.assertIsNotNone(interaction.output_image)
+
+  def test_api_version_interactions_post_speech_generation(self):
+    # [START paths['/{api_version}/interactions'].post:speech_generation]
+    import base64
+    from google import genai
+
+    client = genai.Client(http_options={"api_version": "v1beta"})
+    interaction = client.interactions.create(
+        model="gemini-3.8-flash-tts",
+        input=[{
+            "type": "user_input",
+            "content": [{
+                "type": "text",
+                "text": "Have a wonderful day!",
+                "annotations": [{
+                    "type": "speech_metadata",
+                    "style": "cheerful and friendly",
+                }],
+            }],
+        }],
+        response_format={"type": "audio"},
+        generation_config={
+            "speech_config": [{"voice": "Kore"}],
+        },
+    )
+    if interaction.output_audio and interaction.output_audio.data:
+      with open("out.wav", "wb") as f:
+        f.write(base64.b64decode(interaction.output_audio.data))
+    # [END paths['/{api_version}/interactions'].post:speech_generation]
+    self.assertEqual(interaction.status, "completed")
+    self.assertIsNotNone(interaction.output_audio)
+
+  def test_api_version_interactions_post_video_generation(self):
+    # [START paths['/{api_version}/interactions'].post:video_generation]
+    import base64
+    from google import genai
+
+    client = genai.Client(http_options={"api_version": "v1beta"})
+    interaction = client.interactions.create(
+        model="gemini-omni-1.2-flash",
+        input=(
+            "A marble rolling fast on a chain reaction style track, continuous"
+            " smooth shot."
+        ),
+    )
+    if interaction.output_video and interaction.output_video.data:
+      with open("marble.mp4", "wb") as f:
+        f.write(base64.b64decode(interaction.output_video.data))
+    # [END paths['/{api_version}/interactions'].post:video_generation]
+    self.assertEqual(interaction.status, "completed")
+    self.assertIsNotNone(interaction.output_video)
+
+
 if __name__ == "__main__":
   absltest.main()
