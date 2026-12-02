@@ -6,10 +6,11 @@
   "license": "Apache-2.0",
   "type": "module",
   "scripts": {
-    "test": "jasmine typescript_samples_test.ts"
+    "test": "jasmine typescript_samples_test.ts",
+    "test:live": "jasmine live_typescript_samples.ts"
   },
   "dependencies": {
-    "@google/genai": "^3.2.0"
+    "@google/genai": "^3.5.0"
   },
   "devDependencies": {
     "jasmine": "^7.0.0"
