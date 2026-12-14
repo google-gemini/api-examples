@@ -22,7 +22,7 @@ func CodeExecutionBasic() (*genai.GenerateContentResponse, error) {
 
 	response, err := client.Models.GenerateContent(
 		ctx,
-		"gemini-3.8-flash",
+		"gemini-4-hydrogen",
 		genai.Text(
 			"What is the sum of the first 50 prime numbers? Generate and run code for the calculation, and make sure you get all 50.",
 		),

@@ -24,7 +24,7 @@ class UnitTests(absltest.TestCase):
 
     client = genai.Client()
     response = client.models.generate_content(
-        model="gemini-3.8-flash",
+        model="gemini-4-hydrogen",
         contents=(
             "What is the sum of the first 50 prime numbers? Generate and run"
             " code for the calculation, and make sure you get all 50."
@@ -81,7 +81,7 @@ class UnitTests(absltest.TestCase):
 
     client = genai.Client()
     chat = client.chats.create(
-        model="gemini-3.8-flash",
+        model="gemini-4-hydrogen",
         config=types.GenerateContentConfig(
             tools=[types.Tool(code_execution=types.ToolCodeExecution())],
         ),

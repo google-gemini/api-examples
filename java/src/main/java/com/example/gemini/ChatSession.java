@@ -37,7 +37,7 @@ public class ChatSession {
                 .parts(Part.fromText("Great to meet you. What would you like to know?"))
                 .build());
 
-    Chat chat = client.chats.create("gemini-3.8-flash", null, history);
+    Chat chat = client.chats.create("gemini-4-hydrogen", null, history);
 
     GenerateContentResponse response1 = chat.sendMessage("I have 2 dogs in my house.");
     System.out.println(response1.text());
