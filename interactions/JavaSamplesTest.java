@@ -1097,7 +1097,7 @@ public class JavaSamplesTest {
             .build();
     CreateDecisionRequest request =
         CreateDecisionRequest.builder()
-            .model("gemini-decision-1")
+            .model("gemini-decision-2")
             .input(
                 Input.of(
                     "Customer message: Hi, I was charged twice for my monthly subscription this"
@@ -1148,7 +1148,7 @@ public class JavaSamplesTest {
             .build();
     CreateDecisionRequest request =
         CreateDecisionRequest.builder()
-            .model("gemini-decision-1")
+            .model("gemini-decision-2")
             .input(
                 Input.of(
                     "Customer message: Every time I click Export to PDF, the app freezes and"
@@ -1201,7 +1201,7 @@ public class JavaSamplesTest {
             .build();
     CreateDecisionRequest request =
         CreateDecisionRequest.builder()
-            .model("gemini-decision-1")
+            .model("gemini-decision-2")
             .input(
                 Input.of(
                     "Draft reply: Duplicate charge refunded ($19.99) to your Visa ending in 4242."
@@ -1251,7 +1251,7 @@ public class JavaSamplesTest {
             .build();
     CreateDecisionRequest request =
         CreateDecisionRequest.builder()
-            .model("gemini-decision-1")
+            .model("gemini-decision-2")
             .input(
                 Input.of(
                     "Customer message: Production API requests have been failing with 503 errors"

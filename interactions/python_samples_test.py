@@ -830,7 +830,7 @@ class PythonSamplesTest(parameterized.TestCase):
 
     client = genai.Client(http_options={"api_version": "v1beta"})
     response = client.decisions.create(
-        model="gemini-decision-1",
+        model="gemini-decision-2",
         input=(
             "Customer message: Hi, I was charged twice for my monthly"
             " subscription this morning. Can you refund the duplicate charge?"
@@ -874,7 +874,7 @@ class PythonSamplesTest(parameterized.TestCase):
 
     client = genai.Client(http_options={"api_version": "v1beta"})
     response = client.decisions.create(
-        model="gemini-decision-1",
+        model="gemini-decision-2",
         input=(
             "Customer message: Every time I click Export to PDF, the app"
             " freezes and crashes with error code 504."
@@ -924,7 +924,7 @@ class PythonSamplesTest(parameterized.TestCase):
 
     client = genai.Client(http_options={"api_version": "v1beta"})
     response = client.decisions.create(
-        model="gemini-decision-1",
+        model="gemini-decision-2",
         input=(
             "Draft reply: Duplicate charge refunded ($19.99) to your Visa"
             " ending in 4242. It will appear on your statement within 3-5"
@@ -967,7 +967,7 @@ class PythonSamplesTest(parameterized.TestCase):
 
     client = genai.Client(http_options={"api_version": "v1beta"})
     response = client.decisions.create(
-        model="gemini-decision-1",
+        model="gemini-decision-2",
         input=(
             "Customer message: Production API requests have been failing with"
             " 503 errors for the past 20 minutes, blocking all checkout"

@@ -1491,7 +1491,7 @@ func TestSample_api_version_decisions_post_noul(t *testing.T) {
 
 	req := operations.CreateDecisionRequest{
 		Body: gaos_decisions.CreateDecisionRequest{
-			Model: "gemini-decision-1",
+			Model: "gemini-decision-2",
 			Input: gaos_decisions.NewInput("Customer message: Hi, I was charged twice for my monthly subscription this morning. Can you refund the duplicate charge?"),
 			Questions: map[string]gaos_decisions.Question{
 				"needs_billing_refund": gaos_decisions.NewQuestion(gaos_decisions.NoulQuestion{
@@ -1540,7 +1540,7 @@ func TestSample_api_version_decisions_post_choice(t *testing.T) {
 
 	req := operations.CreateDecisionRequest{
 		Body: gaos_decisions.CreateDecisionRequest{
-			Model: "gemini-decision-1",
+			Model: "gemini-decision-2",
 			Input: gaos_decisions.NewInput("Customer message: Every time I click Export to PDF, the app freezes and crashes with error code 504."),
 			Questions: map[string]gaos_decisions.Question{
 				"ticket_route": gaos_decisions.NewQuestion(gaos_decisions.ChoiceQuestion{
@@ -1593,7 +1593,7 @@ func TestSample_api_version_decisions_post_score(t *testing.T) {
 
 	req := operations.CreateDecisionRequest{
 		Body: gaos_decisions.CreateDecisionRequest{
-			Model: "gemini-decision-1",
+			Model: "gemini-decision-2",
 			Input: gaos_decisions.NewInput("Draft reply: Duplicate charge refunded ($19.99) to your Visa ending in 4242. It will appear on your statement within 3-5 business days."),
 			Questions: map[string]gaos_decisions.Question{
 				"clarity": gaos_decisions.NewQuestion(gaos_decisions.ScoreQuestion{
@@ -1646,7 +1646,7 @@ func TestSample_api_version_decisions_post_batch(t *testing.T) {
 
 	req := operations.CreateDecisionRequest{
 		Body: gaos_decisions.CreateDecisionRequest{
-			Model: "gemini-decision-1",
+			Model: "gemini-decision-2",
 			Input: gaos_decisions.NewInput("Customer message: Production API requests have been failing with 503 errors for the past 20 minutes, blocking all checkout traffic!"),
 			Questions: map[string]gaos_decisions.Question{
 				"is_outage": gaos_decisions.NewQuestion(gaos_decisions.NoulQuestion{

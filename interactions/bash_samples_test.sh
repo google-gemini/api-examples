@@ -626,7 +626,7 @@ curl -X POST https://generativelanguage.googleapis.com/v1beta/decisions \
   -H "x-goog-api-key: $GEMINI_API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
-    "model": "gemini-decision-1",
+    "model": "gemini-decision-2",
     "input": "Customer message: Hi, I was charged twice for my monthly subscription this morning. Can you refund the duplicate charge?",
     "questions": {
       "needs_billing_refund": {
@@ -648,7 +648,7 @@ curl -X POST https://generativelanguage.googleapis.com/v1beta/decisions \
   -H "x-goog-api-key: $GEMINI_API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
-    "model": "gemini-decision-1",
+    "model": "gemini-decision-2",
     "input": "Customer message: Every time I click Export to PDF, the app freezes and crashes with error code 504.",
     "questions": {
       "ticket_route": {
@@ -671,7 +671,7 @@ curl -X POST https://generativelanguage.googleapis.com/v1beta/decisions \
   -H "x-goog-api-key: $GEMINI_API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
-    "model": "gemini-decision-1",
+    "model": "gemini-decision-2",
     "input": "Draft reply: Duplicate charge refunded ($19.99) to your Visa ending in 4242. It will appear on your statement within 3-5 business days.",
     "questions": {
       "clarity": {
@@ -694,7 +694,7 @@ curl -X POST https://generativelanguage.googleapis.com/v1beta/decisions \
   -H "x-goog-api-key: $GEMINI_API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
-    "model": "gemini-decision-1",
+    "model": "gemini-decision-2",
     "input": "Customer message: Production API requests have been failing with 503 errors for the past 20 minutes, blocking all checkout traffic!",
     "questions": {
       "is_outage": {
