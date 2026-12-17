@@ -30,6 +30,8 @@ class UnitTests(absltest.TestCase):
     print(f"{model_info.output_token_limit=}")
     # ( e.g., input_token_limit=30720, output_token_limit=2048 )
     # [END tokens_context_window]
+    self.assertGreater(model_info.input_token_limit, 0)
+    self.assertGreater(model_info.output_token_limit, 0)
 
   def test_tokens_text_only(self):
     # [START tokens_text_only]
@@ -53,6 +55,8 @@ class UnitTests(absltest.TestCase):
     print(response.usage_metadata)
     # ( e.g., prompt_token_count: 11, candidates_token_count: 73, total_token_count: 84 )
     # [END tokens_text_only]
+    self.assertGreater(total_tokens.total_tokens, 0)
+    self.assertGreater(response.usage_metadata.total_token_count, 0)
 
   def test_tokens_chat(self):
     # [START tokens_chat]
@@ -101,6 +105,7 @@ class UnitTests(absltest.TestCase):
     )
     # ( e.g., total_tokens: 56 )
     # [END tokens_chat]
+    self.assertGreater(response.usage_metadata.total_token_count, 0)
 
   def test_tokens_multimodal_image_inline(self):
     # [START tokens_multimodal_image_inline]
@@ -125,6 +130,7 @@ class UnitTests(absltest.TestCase):
     print(response.usage_metadata)
     # ( e.g., prompt_token_count: 264, candidates_token_count: 80, total_token_count: 345 )
     # [END tokens_multimodal_image_inline]
+    self.assertGreater(response.usage_metadata.total_token_count, 0)
 
   def test_tokens_multimodal_image_file_api(self):
     # [START tokens_multimodal_image_file_api]
@@ -147,6 +153,7 @@ class UnitTests(absltest.TestCase):
     print(response.usage_metadata)
     # ( e.g., prompt_token_count: 264, candidates_token_count: 80, total_token_count: 345 )
     # [END tokens_multimodal_image_file_api]
+    self.assertGreater(response.usage_metadata.total_token_count, 0)
 
   def test_tokens_multimodal_video_audio_file_api(self):
     # [START tokens_multimodal_video_audio_file_api]
@@ -177,6 +184,7 @@ class UnitTests(absltest.TestCase):
     print(response.usage_metadata)
     # ( e.g., prompt_token_count: 301, candidates_token_count: 60, total_token_count: 361 )
     # [END tokens_multimodal_video_audio_file_api]
+    self.assertGreater(response.usage_metadata.total_token_count, 0)
 
   def test_tokens_multimodal_pdf_file_api(self):
     # [START tokens_multimodal_pdf_file_api]
@@ -196,6 +204,8 @@ class UnitTests(absltest.TestCase):
     )
     print(response.usage_metadata)
     # [END tokens_multimodal_pdf_file_api]
+    self.assertGreater(token_count.total_tokens, 0)
+    self.assertGreater(response.usage_metadata.total_token_count, 0)
 
   def test_tokens_cached_content(self):
     # [START tokens_cached_content]
@@ -233,6 +243,7 @@ class UnitTests(absltest.TestCase):
     # ( e.g., prompt_token_count: ..., cached_content_token_count: ..., candidates_token_count: ... )
     client.caches.delete(name=cache.name)
     # [END tokens_cached_content]
+    self.assertGreater(response.usage_metadata.total_token_count, 0)
 
 
 if __name__ == "__main__":
