@@ -25,6 +25,8 @@ describe('grounding', {timeout: 300000}, () => {
     const result = await groundingWithMaps();
     assert.ok(
         result?.text?.length > 0, 'Test failed: No result or empty result');
-    // TODO: test for grounding data in response
+    assert.ok(
+        result?.candidates?.[0]?.groundingMetadata?.groundingChunks?.length > 0,
+        'Test failed: No grounding chunks in response');
   });
 });
