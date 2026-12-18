@@ -2083,3 +2083,491 @@ func TestSample_api_version_interactions_post_document_spreadsheet(t *testing.T)
 	// [END paths['/{api_version}/interactions'].post:document_spreadsheet]
 	checkInteraction(t, res)
 }
+
+func TestSample_api_version_interactions_post_long_decode_background(t *testing.T) {
+	// [START paths['/{api_version}/interactions'].post:long_decode_background]
+	ctx := context.Background()
+	client, err := genai.NewClient(ctx, nil)
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	body := operations.NewCreateInteractionRequestBody(gaos_interactions.CreateModelInteraction{
+		Model:      gaos_interactions.Model("gemini-4-hydrogen"),
+		Input:      genai.Ptr(gaos_interactions.NewInteractionsInput("Write a detailed proof that there are infinitely many prime numbers.")),
+		Background: genai.Ptr(true),
+		GenerationConfig: &gaos_interactions.GenerationConfig{
+			MaxOutputTokens: genai.Ptr(262144),
+			ThinkingLevel:   gaos_interactions.ThinkingLevelHigh.ToPointer(),
+		},
+	})
+
+	created, err := client.Interactions.Create(ctx, operations.CreateInteractionRequest{Body: body})
+	if err != nil {
+		log.Fatal(err)
+	}
+	interaction := created.Interaction
+	for interaction != nil && (interaction.Status == gaos_interactions.InteractionStatusInProgress || interaction.Status == gaos_interactions.InteractionStatusQueued) {
+		time.Sleep(5 * time.Second)
+		polled, err := client.Interactions.Get(ctx, operations.GetInteractionByIDRequest{ID: *interaction.ID})
+		if err != nil {
+			log.Fatal(err)
+		}
+		interaction = polled.Interaction
+	}
+
+	if interaction != nil {
+		for _, step := range interaction.Steps {
+			if step.ModelOutputStep != nil {
+				for _, content := range step.ModelOutputStep.Content {
+					if content.TextContent != nil {
+						fmt.Print(content.TextContent.Text)
+					}
+				}
+			}
+		}
+		fmt.Println()
+	}
+	// [END paths['/{api_version}/interactions'].post:long_decode_background]
+	if interaction == nil {
+		t.Fatal("no interaction in response")
+	}
+	if got := interaction.Status; got != gaos_interactions.InteractionStatusCompleted {
+		t.Errorf("status = %q, want %q", got, gaos_interactions.InteractionStatusCompleted)
+	}
+	if len(interaction.Steps) == 0 {
+		t.Error("expected non-empty steps")
+	}
+}
+
+func TestSample_api_version_interactions_post_automatic_continuation(t *testing.T) {
+	// [START paths['/{api_version}/interactions'].post:automatic_continuation]
+	ctx := context.Background()
+	client, err := genai.NewClient(ctx, nil)
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	body := operations.NewCreateInteractionRequestBody(gaos_interactions.CreateModelInteraction{
+		Model: gaos_interactions.Model("gemini-4-hydrogen"),
+		Input: genai.Ptr(gaos_interactions.NewInteractionsInput("Write a detailed proof that there are infinitely many prime numbers.")),
+		GenerationConfig: &gaos_interactions.GenerationConfig{
+			MaxOutputTokens: genai.Ptr(262144),
+			ThinkingLevel:   gaos_interactions.ThinkingLevelHigh.ToPointer(),
+		},
+	})
+
+	res, err := client.Interactions.Create(
+		ctx,
+		operations.CreateInteractionRequest{Body: body},
+		operations.WithAutomaticContinuation(true),
+	)
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	if res.Interaction != nil && res.Interaction.OutputText != nil {
+		fmt.Println(*res.Interaction.OutputText)
+	}
+	// [END paths['/{api_version}/interactions'].post:automatic_continuation]
+	checkInteraction(t, res)
+}
+
+func TestSample_api_version_interactions_post_continuation(t *testing.T) {
+	// [START paths['/{api_version}/interactions'].post:continuation]
+	ctx := context.Background()
+	client, err := genai.NewClient(ctx, nil)
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	genCfg := &gaos_interactions.GenerationConfig{
+		MaxOutputTokens: genai.Ptr(262144),
+		ThinkingLevel:   gaos_interactions.ThinkingLevelHigh.ToPointer(),
+	}
+	body := operations.NewCreateInteractionRequestBody(gaos_interactions.CreateModelInteraction{
+		Model:            gaos_interactions.Model("gemini-4-hydrogen"),
+		Input:            genai.Ptr(gaos_interactions.NewInteractionsInput("Write a detailed proof that there are infinitely many prime numbers.")),
+		GenerationConfig: genCfg,
+	})
+
+	res, err := client.Interactions.Create(
+		ctx,
+		operations.CreateInteractionRequest{Body: body},
+		operations.WithAutomaticContinuation(false),
+	)
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	var text string
+	if res.Interaction != nil && res.Interaction.OutputText != nil {
+		text += *res.Interaction.OutputText
+	}
+
+	for res.Interaction != nil &&
+		res.Interaction.Status == gaos_interactions.InteractionStatusRequiresContinuation &&
+		res.Interaction.ContinuationToken != nil {
+		nextBody := operations.NewCreateInteractionRequestBody(gaos_interactions.CreateModelInteraction{
+			Model:                 gaos_interactions.Model("gemini-4-hydrogen"),
+			PreviousInteractionID: res.Interaction.ID,
+			ContinuationToken:     res.Interaction.ContinuationToken,
+			GenerationConfig:      genCfg,
+		})
+		res, err = client.Interactions.Create(
+			ctx,
+			operations.CreateInteractionRequest{Body: nextBody},
+			operations.WithAutomaticContinuation(false),
+		)
+		if err != nil {
+			log.Fatal(err)
+		}
+		if res.Interaction != nil && res.Interaction.OutputText != nil {
+			text += *res.Interaction.OutputText
+		}
+	}
+
+	fmt.Println(text)
+	// [END paths['/{api_version}/interactions'].post:continuation]
+	if res.Interaction == nil {
+		t.Fatal("no interaction in response")
+	}
+	if got := res.Interaction.Status; got != gaos_interactions.InteractionStatusCompleted {
+		t.Errorf("status = %q, want %q", got, gaos_interactions.InteractionStatusCompleted)
+	}
+	if text == "" {
+		t.Error("accumulated output text is empty")
+	}
+}
+
+func TestSample_schema_ToolSearch_tool_search(t *testing.T) {
+	// [START components.schemas.ToolSearch:tool_search]
+	ctx := context.Background()
+	client, err := genai.NewClient(ctx, &genai.ClientConfig{
+		HTTPOptions: genai.HTTPOptions{APIVersion: "v1beta"},
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	tools := []gaos_interactions.Tool{
+		gaos_interactions.NewTool(gaos_interactions.ToolSearch{}),
+		gaos_interactions.NewTool(gaos_interactions.Function{
+			Name:         genai.Ptr("convert_currency"),
+			Description:  genai.Ptr("Convert an amount from one currency to another."),
+			DeferLoading: genai.Ptr(true),
+			Parameters: map[string]any{
+				"type": "object",
+				"properties": map[string]any{
+					"amount": map[string]any{"type": "number"},
+					"to":     map[string]any{"type": "string"},
+				},
+				"required": []string{"amount", "to"},
+			},
+		}),
+	}
+
+	body := operations.NewCreateInteractionRequestBody(gaos_interactions.CreateModelInteraction{
+		Model: gaos_interactions.Model("gemini-4-hydrogen"),
+		Input: genai.Ptr(gaos_interactions.NewInteractionsInput("Convert 100 USD to EUR.")),
+		Tools: tools,
+	})
+
+	res, err := client.Interactions.Create(ctx, operations.CreateInteractionRequest{Body: body})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	if res.Interaction != nil {
+		for _, step := range res.Interaction.Steps {
+			fmt.Println(step.Type)
+		}
+	}
+	// [END components.schemas.ToolSearch:tool_search]
+	if res.Interaction == nil {
+		t.Fatal("no interaction in response")
+	}
+	if len(res.Interaction.Steps) == 0 {
+		t.Error("expected non-empty steps")
+	}
+}
+
+func TestSample_api_version_interactions_post_tool_search(t *testing.T) {
+	// [START paths['/{api_version}/interactions'].post:tool_search]
+	ctx := context.Background()
+	client, err := genai.NewClient(ctx, &genai.ClientConfig{
+		HTTPOptions: genai.HTTPOptions{APIVersion: "v1beta"},
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	tools := []gaos_interactions.Tool{
+		gaos_interactions.NewTool(gaos_interactions.ToolSearch{}),
+		gaos_interactions.NewTool(gaos_interactions.Function{
+			Name:         genai.Ptr("convert_currency"),
+			Description:  genai.Ptr("Convert an amount from one currency to another."),
+			DeferLoading: genai.Ptr(true),
+			Parameters: map[string]any{
+				"type": "object",
+				"properties": map[string]any{
+					"amount": map[string]any{"type": "number"},
+					"to":     map[string]any{"type": "string"},
+				},
+				"required": []string{"amount", "to"},
+			},
+		}),
+		gaos_interactions.NewTool(gaos_interactions.MCPServer{
+			Name:         genai.Ptr("weather_service"),
+			URL:          genai.Ptr("https://gemini-api-demos.uc.r.appspot.com/mcp"),
+			DeferLoading: genai.Ptr(true),
+		}),
+	}
+
+	body := operations.NewCreateInteractionRequestBody(gaos_interactions.CreateModelInteraction{
+		Model: gaos_interactions.Model("gemini-4-hydrogen"),
+		Input: genai.Ptr(gaos_interactions.NewInteractionsInput("Check the temperature in London and convert 100 USD to EUR.")),
+		Tools: tools,
+	})
+
+	res, err := client.Interactions.Create(ctx, operations.CreateInteractionRequest{Body: body})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	if res.Interaction != nil {
+		for _, step := range res.Interaction.Steps {
+			fmt.Println(step.Type)
+		}
+	}
+	// [END paths['/{api_version}/interactions'].post:tool_search]
+	if res.Interaction == nil {
+		t.Fatal("no interaction in response")
+	}
+	if len(res.Interaction.Steps) == 0 {
+		t.Error("expected non-empty steps")
+	}
+}
+
+func TestSample_api_version_interactions_post_thinking(t *testing.T) {
+	// [START paths['/{api_version}/interactions'].post:thinking]
+	ctx := context.Background()
+	client, err := genai.NewClient(ctx, nil)
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	body := operations.NewCreateInteractionRequestBody(gaos_interactions.CreateModelInteraction{
+		Model: gaos_interactions.Model("gemini-4-neon"),
+		Input: genai.Ptr(gaos_interactions.NewInteractionsInput("Audit a distributed payment retry queue for race conditions and summarize the lock acquisition invariants.")),
+		GenerationConfig: &gaos_interactions.GenerationConfig{
+			ThinkingLevel:     gaos_interactions.ThinkingLevelXhigh.ToPointer(),
+			ThinkingSummaries: gaos_interactions.ThinkingSummariesAuto.ToPointer(),
+		},
+	})
+
+	res, err := client.Interactions.Create(ctx, operations.CreateInteractionRequest{Body: body})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	if res.Interaction != nil {
+		for _, step := range res.Interaction.Steps {
+			if step.ThoughtStep != nil {
+				for _, part := range step.ThoughtStep.Summary {
+					if part.TextContent != nil {
+						fmt.Println(part.TextContent.Text)
+					}
+				}
+			}
+		}
+		if res.Interaction.OutputText != nil {
+			fmt.Println(*res.Interaction.OutputText)
+		}
+	}
+	// [END paths['/{api_version}/interactions'].post:thinking]
+	checkInteraction(t, res)
+}
+
+func TestSample_api_version_interactions_post_antigravity_model(t *testing.T) {
+	// [START paths['/{api_version}/interactions'].post:antigravity_model]
+	ctx := context.Background()
+	client, err := genai.NewClient(ctx, &genai.ClientConfig{
+		HTTPOptions: genai.HTTPOptions{APIVersion: "v1beta"},
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	body := operations.NewCreateInteractionRequestBody(gaos_interactions.CreateAgentInteraction{
+		Agent:       gaos_interactions.AgentOption("antigravity-preview-09-2026"),
+		Input:       genai.Ptr(gaos_interactions.NewInteractionsInput("Summarize the key differences between functional and object-oriented programming.")),
+		Environment: genai.Ptr(gaos_interactions.NewCreateAgentInteractionEnvironment("remote")),
+		AgentConfig: genai.Ptr(gaos_interactions.NewCreateAgentInteractionAgentConfig(gaos_interactions.AntigravityAgentConfig{
+			Model: genai.Ptr("gemini-4-carbon"),
+		})),
+	})
+
+	res, err := client.Interactions.Create(ctx, operations.CreateInteractionRequest{Body: body})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	if res.Interaction != nil && res.Interaction.OutputText != nil {
+		fmt.Println(*res.Interaction.OutputText)
+	}
+	// [END paths['/{api_version}/interactions'].post:antigravity_model]
+	checkInteraction(t, res)
+}
+
+func TestSample_api_version_interactions_post_image_generation(t *testing.T) {
+	t.Chdir(t.TempDir())
+
+	// [START paths['/{api_version}/interactions'].post:image_generation]
+	ctx := context.Background()
+	client, err := genai.NewClient(ctx, nil)
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	body := operations.NewCreateInteractionRequestBody(gaos_interactions.CreateModelInteraction{
+		Model: gaos_interactions.Model("gemini-nano-banana-3"),
+		Input: genai.Ptr(gaos_interactions.NewInteractionsInput("Create a picture of a nano banana dish in a fancy restaurant with a Gemini theme.")),
+	})
+
+	res, err := client.Interactions.Create(ctx, operations.CreateInteractionRequest{Body: body})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	if res.Interaction != nil && res.Interaction.OutputImage != nil && res.Interaction.OutputImage.Data != nil {
+		imageBytes, err := base64.StdEncoding.DecodeString(*res.Interaction.OutputImage.Data)
+		if err != nil {
+			log.Fatal(err)
+		}
+		if err := os.WriteFile("generated_image.png", imageBytes, 0644); err != nil {
+			log.Fatal(err)
+		}
+	}
+	// [END paths['/{api_version}/interactions'].post:image_generation]
+	if res.Interaction == nil {
+		t.Fatal("no interaction in response")
+	}
+	if got := res.Interaction.Status; got != gaos_interactions.InteractionStatusCompleted {
+		t.Errorf("status = %q, want %q", got, gaos_interactions.InteractionStatusCompleted)
+	}
+	if res.Interaction.OutputImage == nil || res.Interaction.OutputImage.Data == nil {
+		t.Error("expected output image data")
+	}
+}
+
+func TestSample_api_version_interactions_post_speech_generation(t *testing.T) {
+	t.Chdir(t.TempDir())
+
+	// [START paths['/{api_version}/interactions'].post:speech_generation]
+	ctx := context.Background()
+	client, err := genai.NewClient(ctx, &genai.ClientConfig{
+		HTTPOptions: genai.HTTPOptions{APIVersion: "v1beta"},
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	steps := []gaos_interactions.Step{
+		gaos_interactions.NewStep(gaos_interactions.UserInputStep{
+			Content: []gaos_interactions.Content{
+				gaos_interactions.NewContent(gaos_interactions.TextContent{
+					Text: "Have a wonderful day!",
+					Annotations: []gaos_interactions.Annotation{
+						gaos_interactions.NewAnnotation(gaos_interactions.SpeechAnnotation{
+							Style: genai.Ptr("cheerful and friendly"),
+						}),
+					},
+				}),
+			},
+		}),
+	}
+	respFormat := gaos_interactions.NewCreateModelInteractionResponseFormat(
+		gaos_interactions.NewResponseFormat(gaos_interactions.AudioResponseFormat{}),
+	)
+	speechCfg := gaos_interactions.NewSpeechConfigUnion([]gaos_interactions.SpeechConfig{
+		{Voice: genai.Ptr("Kore")},
+	})
+
+	body := operations.NewCreateInteractionRequestBody(gaos_interactions.CreateModelInteraction{
+		Model:          gaos_interactions.Model("gemini-3.8-flash-tts"),
+		Input:          genai.Ptr(gaos_interactions.NewInteractionsInput(steps)),
+		ResponseFormat: &respFormat,
+		GenerationConfig: &gaos_interactions.GenerationConfig{
+			SpeechConfig: &speechCfg,
+		},
+	})
+
+	res, err := client.Interactions.Create(ctx, operations.CreateInteractionRequest{Body: body})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	if res.Interaction != nil && res.Interaction.OutputAudio != nil && res.Interaction.OutputAudio.Data != nil {
+		audioBytes, err := base64.StdEncoding.DecodeString(*res.Interaction.OutputAudio.Data)
+		if err != nil {
+			log.Fatal(err)
+		}
+		if err := os.WriteFile("out.wav", audioBytes, 0644); err != nil {
+			log.Fatal(err)
+		}
+	}
+	// [END paths['/{api_version}/interactions'].post:speech_generation]
+	if res.Interaction == nil {
+		t.Fatal("no interaction in response")
+	}
+	if got := res.Interaction.Status; got != gaos_interactions.InteractionStatusCompleted {
+		t.Errorf("status = %q, want %q", got, gaos_interactions.InteractionStatusCompleted)
+	}
+	if res.Interaction.OutputAudio == nil || res.Interaction.OutputAudio.Data == nil {
+		t.Error("expected output audio data")
+	}
+}
+
+func TestSample_api_version_interactions_post_video_generation(t *testing.T) {
+	t.Chdir(t.TempDir())
+
+	// [START paths['/{api_version}/interactions'].post:video_generation]
+	ctx := context.Background()
+	client, err := genai.NewClient(ctx, &genai.ClientConfig{
+		HTTPOptions: genai.HTTPOptions{APIVersion: "v1beta"},
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	body := operations.NewCreateInteractionRequestBody(gaos_interactions.CreateModelInteraction{
+		Model: gaos_interactions.Model("gemini-omni-1.2-flash"),
+		Input: genai.Ptr(gaos_interactions.NewInteractionsInput("A marble rolling fast on a chain reaction style track, continuous smooth shot.")),
+	})
+
+	res, err := client.Interactions.Create(ctx, operations.CreateInteractionRequest{Body: body})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	if res.Interaction != nil && res.Interaction.OutputVideo != nil && res.Interaction.OutputVideo.Data != nil {
+		videoBytes, err := base64.StdEncoding.DecodeString(*res.Interaction.OutputVideo.Data)
+		if err != nil {
+			log.Fatal(err)
+		}
+		if err := os.WriteFile("marble.mp4", videoBytes, 0644); err != nil {
+			log.Fatal(err)
+		}
+	}
+	// [END paths['/{api_version}/interactions'].post:video_generation]
+	if res.Interaction == nil {
+		t.Fatal("no interaction in response")
+	}
+	if got := res.Interaction.Status; got != gaos_interactions.InteractionStatusCompleted {
+		t.Errorf("status = %q, want %q", got, gaos_interactions.InteractionStatusCompleted)
+	}
+	if res.Interaction.OutputVideo == nil || res.Interaction.OutputVideo.Data == nil {
+		t.Error("expected output video data")
+	}
+}

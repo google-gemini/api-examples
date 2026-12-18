@@ -1222,3 +1222,325 @@ describe('Document processing samples (go/genai-api-rfc-201)', () => {
     expect(interaction.output_text).toBeTruthy();
   });
 });
+
+describe('Interactions feature samples', () => {
+  let originalTimeout = 0;
+
+  beforeAll(() => {
+    originalTimeout = jasmine.DEFAULT_TIMEOUT_INTERVAL;
+    jasmine.DEFAULT_TIMEOUT_INTERVAL = 300000;
+  });
+
+  afterAll(() => {
+    jasmine.DEFAULT_TIMEOUT_INTERVAL = originalTimeout;
+  });
+
+  it('api version interactions post long decode background', async () => {
+    // [START paths['/{api_version}/interactions'].post:long_decode_background]
+
+    const ai = new GoogleGenAI({});
+    let interaction = await ai.interactions.create({
+      model: 'gemini-4-hydrogen',
+      input:
+        'Write a detailed proof that there are infinitely many prime numbers.',
+      background: true,
+      generation_config: {
+        max_output_tokens: 262144,
+        thinking_level: 'high',
+      },
+    });
+
+    while (
+      interaction.status === 'in_progress' ||
+      interaction.status === 'queued'
+    ) {
+      await new Promise((resolve) => setTimeout(resolve, 5000));
+      interaction = await ai.interactions.get(interaction.id);
+    }
+
+    const text = (interaction.steps ?? [])
+      .filter((step) => step.type === 'model_output')
+      .flatMap((step) => step.content ?? [])
+      .filter((content) => content.type === 'text')
+      .map((content) => content.text)
+      .join('');
+    console.log(text);
+    // [END paths['/{api_version}/interactions'].post:long_decode_background]
+    expect(interaction.status).toBe('completed');
+    expect(text).toBeTruthy();
+  });
+
+  it('api version interactions post automatic continuation', async () => {
+    // [START paths['/{api_version}/interactions'].post:automatic_continuation]
+
+    const ai = new GoogleGenAI({});
+    const interaction = await ai.interactions.create({
+      model: 'gemini-4-hydrogen',
+      input:
+        'Write a detailed proof that there are infinitely many prime numbers.',
+      automatic_continuation: true,
+      generation_config: {
+        max_output_tokens: 262144,
+        thinking_level: 'high',
+      },
+    });
+    console.log(interaction.output_text);
+    // [END paths['/{api_version}/interactions'].post:automatic_continuation]
+    expect(interaction.status).toBe('completed');
+    expect(interaction.output_text).toBeTruthy();
+  });
+
+  it('api version interactions post continuation', async () => {
+    // [START paths['/{api_version}/interactions'].post:continuation]
+
+    const ai = new GoogleGenAI({});
+    let interaction = await ai.interactions.create({
+      model: 'gemini-4-hydrogen',
+      input:
+        'Write a detailed proof that there are infinitely many prime numbers.',
+      automatic_continuation: false,
+      generation_config: {
+        max_output_tokens: 262144,
+        thinking_level: 'high',
+      },
+    });
+    let text = interaction.output_text ?? '';
+
+    while (
+      interaction.status === 'requires_continuation' &&
+      interaction.continuation_token
+    ) {
+      interaction = await ai.interactions.create({
+        model: 'gemini-4-hydrogen',
+        previous_interaction_id: interaction.id,
+        continuation_token: interaction.continuation_token,
+        automatic_continuation: false,
+        generation_config: {
+          max_output_tokens: 262144,
+          thinking_level: 'high',
+        },
+      });
+      text += interaction.output_text ?? '';
+    }
+    console.log(text);
+    // [END paths['/{api_version}/interactions'].post:continuation]
+    expect(interaction.status).toBe('completed');
+    expect(text).toBeTruthy();
+  });
+
+  it('schema ToolSearch tool search', async () => {
+    // [START components.schemas.ToolSearch:tool_search]
+
+    const ai = new GoogleGenAI({apiVersion: 'v1beta'});
+    const interaction = await ai.interactions.create({
+      model: 'gemini-4-hydrogen',
+      input: 'Convert 100 USD to EUR.',
+      tools: [
+        {type: 'tool_search'},
+        {
+          type: 'function',
+          name: 'convert_currency',
+          description: 'Convert an amount from one currency to another.',
+          defer_loading: true,
+          parameters: {
+            type: 'object',
+            properties: {
+              amount: {type: 'number'},
+              to: {type: 'string'},
+            },
+            required: ['amount', 'to'],
+          },
+        },
+      ],
+    });
+    for (const step of interaction.steps ?? []) {
+      console.log(step.type);
+    }
+    // [END components.schemas.ToolSearch:tool_search]
+    expect(interaction.steps?.length).toBeGreaterThan(0);
+  });
+
+  it('api version interactions post tool search', async () => {
+    // [START paths['/{api_version}/interactions'].post:tool_search]
+
+    const ai = new GoogleGenAI({apiVersion: 'v1beta'});
+    const interaction = await ai.interactions.create({
+      model: 'gemini-4-hydrogen',
+      input: 'Check the temperature in London and convert 100 USD to EUR.',
+      tools: [
+        {type: 'tool_search'},
+        {
+          type: 'function',
+          name: 'convert_currency',
+          description: 'Convert an amount from one currency to another.',
+          defer_loading: true,
+          parameters: {
+            type: 'object',
+            properties: {
+              amount: {type: 'number'},
+              to: {type: 'string'},
+            },
+            required: ['amount', 'to'],
+          },
+        },
+        {
+          type: 'mcp_server',
+          name: 'weather_service',
+          url: 'https://gemini-api-demos.uc.r.appspot.com/mcp',
+          defer_loading: true,
+        },
+      ],
+    });
+    for (const step of interaction.steps ?? []) {
+      console.log(step.type);
+    }
+    // [END paths['/{api_version}/interactions'].post:tool_search]
+    expect(interaction.steps?.length).toBeGreaterThan(0);
+  });
+
+  it('api version interactions post thinking', async () => {
+    // [START paths['/{api_version}/interactions'].post:thinking]
+
+    const ai = new GoogleGenAI({});
+    const interaction = await ai.interactions.create({
+      model: 'gemini-4-neon',
+      input:
+        'Audit a distributed payment retry queue for race conditions and summarize the lock acquisition invariants.',
+      generation_config: {
+        thinking_level: 'xhigh',
+        thinking_summaries: 'auto',
+      },
+    });
+    for (const step of interaction.steps ?? []) {
+      if (step.type === 'thought') {
+        for (const block of step.summary ?? []) {
+          if (block.type === 'text') {
+            console.log(block.text);
+          }
+        }
+      }
+    }
+    console.log(interaction.output_text);
+    // [END paths['/{api_version}/interactions'].post:thinking]
+    expect(interaction.status).toBe('completed');
+    expect(interaction.output_text).toBeTruthy();
+  });
+
+  it('api version interactions post antigravity model', async () => {
+    // [START paths['/{api_version}/interactions'].post:antigravity_model]
+
+    const ai = new GoogleGenAI({apiVersion: 'v1beta'});
+    const interaction = await ai.interactions.create({
+      agent: 'antigravity-preview-09-2026',
+      input:
+        'Summarize the key differences between functional and object-oriented programming.',
+      environment: 'remote',
+      agent_config: {
+        type: 'antigravity',
+        model: 'gemini-4-carbon',
+      },
+    });
+    console.log(interaction.output_text);
+    // [END paths['/{api_version}/interactions'].post:antigravity_model]
+    expect(interaction.status).toBe('completed');
+    expect(interaction.output_text).toBeTruthy();
+  });
+});
+
+describe('Media generation samples', () => {
+  let originalCwd = '';
+  let originalTimeout = 0;
+
+  beforeAll(() => {
+    originalTimeout = jasmine.DEFAULT_TIMEOUT_INTERVAL;
+    jasmine.DEFAULT_TIMEOUT_INTERVAL = 300000;
+  });
+
+  afterAll(() => {
+    jasmine.DEFAULT_TIMEOUT_INTERVAL = originalTimeout;
+  });
+
+  // The samples write output files relative to the working directory.
+  beforeEach(() => {
+    originalCwd = process.cwd();
+    process.chdir(fs.mkdtempSync(path.join(os.tmpdir(), 'media-samples-')));
+  });
+
+  afterEach(() => {
+    process.chdir(originalCwd);
+  });
+
+  it('api version interactions post image generation', async () => {
+    // [START paths['/{api_version}/interactions'].post:image_generation]
+
+    const ai = new GoogleGenAI({});
+    const interaction = await ai.interactions.create({
+      model: 'gemini-nano-banana-3',
+      input:
+        'Create a picture of a nano banana dish in a fancy restaurant with a Gemini theme.',
+    });
+    if (interaction.output_image?.data) {
+      fs.writeFileSync(
+        'generated_image.png',
+        interaction.output_image.data,
+        'base64',
+      );
+    }
+    // [END paths['/{api_version}/interactions'].post:image_generation]
+    expect(interaction.status).toBe('completed');
+    expect(interaction.output_image).toBeTruthy();
+  });
+
+  it('api version interactions post speech generation', async () => {
+    // [START paths['/{api_version}/interactions'].post:speech_generation]
+
+    const ai = new GoogleGenAI({apiVersion: 'v1beta'});
+    const interaction = await ai.interactions.create({
+      model: 'gemini-3.8-flash-tts',
+      input: [
+        {
+          type: 'user_input',
+          content: [
+            {
+              type: 'text',
+              text: 'Have a wonderful day!',
+              annotations: [
+                {
+                  type: 'speech_metadata',
+                  style: 'cheerful and friendly',
+                },
+              ],
+            },
+          ],
+        },
+      ],
+      response_format: {type: 'audio'},
+      generation_config: {
+        speech_config: [{voice: 'Kore'}],
+      },
+    });
+    if (interaction.output_audio?.data) {
+      fs.writeFileSync('out.wav', interaction.output_audio.data, 'base64');
+    }
+    // [END paths['/{api_version}/interactions'].post:speech_generation]
+    expect(interaction.status).toBe('completed');
+    expect(interaction.output_audio).toBeTruthy();
+  });
+
+  it('api version interactions post video generation', async () => {
+    // [START paths['/{api_version}/interactions'].post:video_generation]
+
+    const ai = new GoogleGenAI({apiVersion: 'v1beta'});
+    const interaction = await ai.interactions.create({
+      model: 'gemini-omni-1.2-flash',
+      input:
+        'A marble rolling fast on a chain reaction style track, continuous smooth shot.',
+    });
+    if (interaction.output_video?.data) {
+      fs.writeFileSync('marble.mp4', interaction.output_video.data, 'base64');
+    }
+    // [END paths['/{api_version}/interactions'].post:video_generation]
+    expect(interaction.status).toBe('completed');
+    expect(interaction.output_video).toBeTruthy();
+  });
+});

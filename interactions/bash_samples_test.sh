@@ -909,3 +909,216 @@ curl -X POST https://generativelanguage.googleapis.com/v1beta/interactions \
   -d @request.json
 # [END paths['/{api_version}/interactions'].post:document_spreadsheet]
 }
+
+sample_api_version_interactions_post_long_decode_background() {
+# [START paths['/{api_version}/interactions'].post:long_decode_background]
+ID=$(curl -s -X POST https://generativelanguage.googleapis.com/v1beta/interactions \
+  -H "x-goog-api-key: $GEMINI_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "model": "gemini-4-hydrogen",
+    "input": "Write a detailed proof that there are infinitely many prime numbers.",
+    "background": true,
+    "generation_config": {
+      "max_output_tokens": 262144,
+      "thinking_level": "high"
+    }
+  }' | jq -r '.id')
+
+while true; do
+  RESP=$(curl -s "https://generativelanguage.googleapis.com/v1beta/interactions/$ID" \
+    -H "x-goog-api-key: $GEMINI_API_KEY")
+  STATUS=$(echo "$RESP" | jq -r '.status')
+  if [[ "$STATUS" != "in_progress" && "$STATUS" != "queued" ]]; then
+    echo "$RESP" | jq -r '[.steps[]? | select(.type == "model_output") | .content[]? | select(.type == "text") | .text] | join("")'
+    break
+  fi
+  sleep 5
+done
+# [END paths['/{api_version}/interactions'].post:long_decode_background]
+}
+
+sample_api_version_interactions_post_continuation() {
+# [START paths['/{api_version}/interactions'].post:continuation]
+RESP=$(curl -s -X POST https://generativelanguage.googleapis.com/v1beta/interactions \
+  -H "x-goog-api-key: $GEMINI_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "model": "gemini-4-hydrogen",
+    "input": "Write a detailed proof that there are infinitely many prime numbers.",
+    "generation_config": {
+      "max_output_tokens": 262144,
+      "thinking_level": "high"
+    }
+  }')
+
+while [[ "$(echo "$RESP" | jq -r '.status')" == "requires_continuation" ]]; do
+  echo "$RESP" | jq -rj '[.steps[]? | select(.type == "model_output") | .content[]? | select(.type == "text") | .text] | join("")'
+  PREV_ID=$(echo "$RESP" | jq -r '.id // empty')
+  TOKEN=$(echo "$RESP" | jq -r '.continuation_token // empty')
+  [[ -n "$PREV_ID" && -n "$TOKEN" ]] || break
+  PAYLOAD=$(jq -n --arg prev_id "$PREV_ID" --arg token "$TOKEN" '{
+    model: "gemini-4-hydrogen",
+    previous_interaction_id: $prev_id,
+    continuation_token: $token,
+    generation_config: {
+      max_output_tokens: 262144,
+      thinking_level: "high"
+    }
+  }')
+  RESP=$(curl -s -X POST https://generativelanguage.googleapis.com/v1beta/interactions \
+    -H "x-goog-api-key: $GEMINI_API_KEY" \
+    -H "Content-Type: application/json" \
+    -d "$PAYLOAD")
+done
+
+echo "$RESP" | jq -r '[.steps[]? | select(.type == "model_output") | .content[]? | select(.type == "text") | .text] | join("")'
+# [END paths['/{api_version}/interactions'].post:continuation]
+}
+
+sample_schema_ToolSearch_tool_search() {
+# [START components.schemas.ToolSearch:tool_search]
+curl -X POST https://generativelanguage.googleapis.com/v1beta/interactions \
+  -H "x-goog-api-key: $GEMINI_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "model": "gemini-4-hydrogen",
+    "input": "Convert 100 USD to EUR.",
+    "tools": [
+      {"type": "tool_search"},
+      {
+        "type": "function",
+        "name": "convert_currency",
+        "description": "Convert an amount from one currency to another.",
+        "defer_loading": true,
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "amount": {"type": "number"},
+            "to": {"type": "string"}
+          },
+          "required": ["amount", "to"]
+        }
+      }
+    ]
+  }'
+# [END components.schemas.ToolSearch:tool_search]
+}
+
+sample_api_version_interactions_post_tool_search() {
+# [START paths['/{api_version}/interactions'].post:tool_search]
+curl -X POST https://generativelanguage.googleapis.com/v1beta/interactions \
+  -H "x-goog-api-key: $GEMINI_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "model": "gemini-4-hydrogen",
+    "input": "Check the temperature in London and convert 100 USD to EUR.",
+    "tools": [
+      {"type": "tool_search"},
+      {
+        "type": "function",
+        "name": "convert_currency",
+        "description": "Convert an amount from one currency to another.",
+        "defer_loading": true,
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "amount": {"type": "number"},
+            "to": {"type": "string"}
+          },
+          "required": ["amount", "to"]
+        }
+      },
+      {
+        "type": "mcp_server",
+        "name": "weather_service",
+        "url": "https://gemini-api-demos.uc.r.appspot.com/mcp",
+        "defer_loading": true
+      }
+    ]
+  }'
+# [END paths['/{api_version}/interactions'].post:tool_search]
+}
+
+sample_api_version_interactions_post_thinking() {
+# [START paths['/{api_version}/interactions'].post:thinking]
+curl -X POST https://generativelanguage.googleapis.com/v1beta/interactions \
+  -H "x-goog-api-key: $GEMINI_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "model": "gemini-4-neon",
+    "input": "Audit a distributed payment retry queue for race conditions and summarize the lock acquisition invariants.",
+    "generation_config": {
+      "thinking_level": "xhigh",
+      "thinking_summaries": "auto"
+    }
+  }'
+# [END paths['/{api_version}/interactions'].post:thinking]
+}
+
+sample_api_version_interactions_post_antigravity_model() {
+# [START paths['/{api_version}/interactions'].post:antigravity_model]
+curl -X POST https://generativelanguage.googleapis.com/v1beta/interactions \
+  -H "x-goog-api-key: $GEMINI_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "agent": "antigravity-preview-09-2026",
+    "input": "Summarize the key differences between functional and object-oriented programming.",
+    "environment": "remote",
+    "agent_config": {
+      "type": "antigravity",
+      "model": "gemini-4-carbon"
+    }
+  }'
+# [END paths['/{api_version}/interactions'].post:antigravity_model]
+}
+
+sample_api_version_interactions_post_image_generation() {
+# [START paths['/{api_version}/interactions'].post:image_generation]
+curl -s -X POST https://generativelanguage.googleapis.com/v1beta/interactions \
+  -H "x-goog-api-key: $GEMINI_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "model": "gemini-nano-banana-3",
+    "input": "Create a picture of a nano banana dish in a fancy restaurant with a Gemini theme."
+  }' | jq -r '[.steps[] | select(.type=="model_output") | .content[] | select(.type=="image")] | last | .data' | base64 --decode > generated_image.png
+# [END paths['/{api_version}/interactions'].post:image_generation]
+}
+
+sample_api_version_interactions_post_speech_generation() {
+# [START paths['/{api_version}/interactions'].post:speech_generation]
+curl -s -X POST https://generativelanguage.googleapis.com/v1beta/interactions \
+  -H "x-goog-api-key: $GEMINI_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "model": "gemini-3.8-flash-tts",
+    "input": [{
+      "type": "user_input",
+      "content": [{
+        "type": "text",
+        "text": "Have a wonderful day!",
+        "annotations": [{
+          "type": "speech_metadata",
+          "style": "cheerful and friendly"
+        }]
+      }]
+    }],
+    "response_format": {"type": "audio"},
+    "generation_config": {
+      "speech_config": [{"voice": "Kore"}]
+    }
+  }' | jq -r '[.steps[] | select(.type=="model_output") | .content[] | select(.type=="audio")] | last | .data' | base64 --decode > out.wav
+# [END paths['/{api_version}/interactions'].post:speech_generation]
+}
+
+sample_api_version_interactions_post_video_generation() {
+# [START paths['/{api_version}/interactions'].post:video_generation]
+curl -s -X POST https://generativelanguage.googleapis.com/v1beta/interactions \
+  -H "x-goog-api-key: $GEMINI_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "model": "gemini-omni-1.2-flash",
+    "input": "A marble rolling fast on a chain reaction style track, continuous smooth shot."
+  }' | jq -r '[.steps[] | select(.type=="model_output") | .content[] | select(.type=="video")] | last | .data' | base64 --decode > marble.mp4
+# [END paths['/{api_version}/interactions'].post:video_generation]
+}
