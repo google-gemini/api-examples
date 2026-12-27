@@ -29,3 +29,7 @@ The API reference can be configured to show the code between the region tags.
 
 If you're contributing, please make sure that the code within region tags
 follows best practices for example code: clear, complete, and concise.
+
+## Community resources
+
+- [Gemini by Example](https://geminibyexample.com) — Annotated, runnable Python examples covering the `google-genai` SDK and Interactions API.
